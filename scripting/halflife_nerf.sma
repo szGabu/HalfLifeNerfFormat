@@ -6,11 +6,14 @@
 #include <xs>
 
 #define PLUGIN_NAME  			"Half-Life Nerf"
-#define PLUGIN_VERSION 			"1.0.0"
+#define PLUGIN_VERSION 			"1.1.0"
 #define PLUGIN_AUTHOR  			"szGabu"
 
 #define NERF_GAMENAME			"HL Nerf Server"
 #define HL25_CHECK				"sv_allow_autoaim"
+
+#define CLS_BATTERY    			"item_battery"
+#define CLS_HEALTHKIT  			"item_healthkit"
 
 #define V_DISTANCE 				9999.0
 #define V_WALL 					1.0
@@ -19,40 +22,36 @@
 
 #define MAX_HUD_MESSAGE_LENGTH  480
 
+#define MAX_ITEMS 				64
+
 new bool:g_bNerfFormatEnabled = false;
 
 new bool:g_bStopStreak = false;
 new Float:g_fStreakThreshold = 1.5;
 new Float:g_fStreakRollValue = 30.0;
 new bool:g_bDisableWallGauss = false;
-new Float:g_fGaussDmgMultiplier = 1.0;
-new Float:g_fEgonDmgMultiplier = 1.0;
+new Float:g_fGaussDmgExponent = 1.0;
+new Float:g_fEgonMinDistanceDmgMultiplier = 1.0;
+new Float:g_fEgonMaxDistanceDmgMultiplier = 1.0;
 new Float:g_fCrossbowDmgMultiplier = 1.0;
 new bool:g_bSpawnProtect = false;
 new Float:g_fSpawnProtectTime = 1.0;
 new g_iSpawnProtectShellThickness = 25;
+new bool:g_bSwapBatteriesWithHealthKits = false;
+new bool:g_bSwapHealthKitsWithBatteries = false;
+new g_iStartArmor = 0;
 new bool:g_bShowRuleSet = false;
 
 new Float:g_fWallSteep[3];
 
 enum {
     BANNED_ITEM_BATTERY,
-    BANNED_ITEM_LONGJUMP,
-    BANNED_ITEM_AR_GRENADES,
-    BANNED_ITEM_CROSSBOW_AMMO,
-    BANNED_ITEM_BUCKSHOT_AMMO,
-    BANNED_ITEM_EGON,
 };
 
 new g_iPluginFlags;
 
 new const g_szItems[][] = {
-    "item_battery",
-    "item_longjump",
-    "ammo_ARgrenades",
-    "ammo_crossbow",
-    "ammo_buckshot",
-    "weapon_egon"
+    "item_battery"
 };
 
 new Float:g_fPlayerItemRoll[MAX_PLAYERS+1][sizeof g_szItems];
@@ -66,15 +65,27 @@ new g_iSelfGaussType = -1;
 new g_iSpawnType = -1;
 new bool:g_bUncappedBunny = false;
 
-#define STOP_STREAK_DEFAULT_VALUE					"1"
-#define STOP_STREAK_KD_DEFAULT_VALUE				"1.5"
-#define STOP_ITEM_PERCENTAGE_DEFAULT_VALUE			"30.0"
-#define DISABLE_WALLGAUSS_DEFAULT_VALUE				"1"
-#define GAUSS_DMG_MULTIPLIER_DEFAULT_VALUE			"0.75"
-#define EGON_DMG_MULTIPLIER_DEFAULT_VALUE			"0.75"
-#define CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE		"0.825"
-#define SPAWN_PROTECT_DEFAULT_VALUE					"1"
-#define SPAWN_PROTECT_DEFAULT_TIME					"1"
+new Float:g_BatOrigin[MAX_ITEMS][3];
+new Float:g_BatAngles[MAX_ITEMS][3];
+new g_BatCount;
+
+new Float:g_KitOrigin[MAX_ITEMS][3];
+new Float:g_KitAngles[MAX_ITEMS][3];
+new g_KitCount;
+
+#define STOP_STREAK_DEFAULT_VALUE						"1"
+#define STOP_STREAK_KD_DEFAULT_VALUE					"1.50"
+#define STOP_ITEM_PERCENTAGE_DEFAULT_VALUE				"30.00"
+#define DISABLE_WALLGAUSS_DEFAULT_VALUE					"1"
+#define GAUSS_DMG_EXPONENT_DEFAULT_VALUE				"2.5"
+#define EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE		"0.75"
+#define EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE		"0.25"
+#define CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE			"0.0"
+#define SPAWN_PROTECT_DEFAULT_VALUE						"1"
+#define SPAWN_PROTECT_DEFAULT_TIME						"1"
+#define HEV_START_DEFAULT_VALUE							"15"
+#define SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE	"1"
+#define SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE	"1"
 
 public plugin_init()
 {
@@ -87,17 +98,36 @@ public plugin_init()
 	bind_pcvar_float(create_cvar("amx_nerf_stop_streak_threshold", STOP_STREAK_KD_DEFAULT_VALUE, FCVAR_NONE, "By how much the Streak Threshold must be leading forplayers to be additionally nerfed.", true, 1.0, true, 3.0), g_fStreakThreshold);
 	bind_pcvar_float(create_cvar("amx_nerf_stop_item_percentage", STOP_ITEM_PERCENTAGE_DEFAULT_VALUE, FCVAR_NONE, "The amount to roll forbanned items when an user is stomping, if above this value (0-100) then the item will be hidden from him.", true, 1.0, true, 100.0), g_fStreakRollValue);
 	bind_pcvar_num(create_cvar("amx_nerf_disable_wallgauss", DISABLE_WALLGAUSS_DEFAULT_VALUE, FCVAR_NONE, "Determines if vanilla 'wall gauss' shots should be disabled. If enabled, only true wall gauss shots will be registered as such.", true, 0.0, true, 1.0), g_bDisableWallGauss);
-	bind_pcvar_float(create_cvar("amx_nerf_nerfed_gauss_dmg_multiplier", GAUSS_DMG_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the gauss damage by this value. Less value is less damage", true, 0.0, true, 1.0), g_fGaussDmgMultiplier);
-	bind_pcvar_float(create_cvar("amx_nerf_nerfed_egon_dmg_multiplier", EGON_DMG_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the egon damage by this value. Less value is less damage", true, 0.0, true, 1.0), g_fEgonDmgMultiplier);
+	bind_pcvar_float(create_cvar("amx_nerf_nerfed_gauss_scalar", GAUSS_DMG_EXPONENT_DEFAULT_VALUE, FCVAR_NONE, "Exponent value for charged gauss shots.", true, 0.0, true, 100.0), g_fGaussDmgExponent);
+	bind_pcvar_float(create_cvar("amx_nerf_nerfed_mind_egon_dmg_multiplier", EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the egon damage by this value on point blank. Less value is less damage", true, 0.0, true, 1.0), g_fEgonMinDistanceDmgMultiplier);
+	bind_pcvar_float(create_cvar("amx_nerf_nerfed_maxd_egon_dmg_multiplier", EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the egon damage by this value on distant attacks. Less value is less damage", true, 0.0, true, 1.0), g_fEgonMaxDistanceDmgMultiplier);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_crossbow_dmg_multiplier", CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the crossbow damage by this value. Less value is less damage", true, 0.0, true, 1.0), g_fCrossbowDmgMultiplier);
 	bind_pcvar_num(create_cvar("amx_nerf_spawn_protect", SPAWN_PROTECT_DEFAULT_VALUE, FCVAR_NONE, "Determines if spawning players should be protected against instant damage.", true, 0.0, true, 1.0), g_bSpawnProtect);
 	bind_pcvar_float(create_cvar("amx_nerf_spawn_protect_time", SPAWN_PROTECT_DEFAULT_TIME, FCVAR_NONE, "Determines the time of spawn protection.", true, 0.0, true, 10.0), g_fSpawnProtectTime);
 	bind_pcvar_num(create_cvar("amx_nerf_spawn_protect_shell_thickness", "25", FCVAR_NONE, "Determines the visual shell around players if they're spawn protected.", true, 0.0, true, 255.0), g_iSpawnProtectShellThickness);
+	bind_pcvar_num(create_cvar("amx_nerf_swap_batteries_with_healthkits", SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE, FCVAR_NONE, "Swap Battery Items with Health Kit Items on the Ground.", true, 0.0, true, 1.0), g_bSwapBatteriesWithHealthKits);
+	bind_pcvar_num(create_cvar("amx_nerf_swap_healthkits_with_batteries", SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE, FCVAR_NONE, "Swap Health Kit Items with Battery Items on the Ground.", true, 0.0, true, 1.0), g_bSwapHealthKitsWithBatteries);
+	bind_pcvar_num(create_cvar("amx_nerf_start_armor", HEV_START_DEFAULT_VALUE, FCVAR_NONE, "Armor players should start with.", true, 0.0, true, 100.0), g_iStartArmor);
 	bind_pcvar_num(create_cvar("amx_nerf_spawn_show_ruleset", "1", FCVAR_NONE, "Display the nerf ruleset when a player joins the server.", true, 0.0, true, 1.0), g_bShowRuleSet);
 
 	g_iPluginFlags = plugin_flags();
 
 	AutoExecConfig();
+}
+
+public OnConfigsExecuted()
+{
+	if(g_bSwapBatteriesWithHealthKits)
+		CollectAndRemove(CLS_BATTERY,   g_BatOrigin,  g_BatAngles,  g_BatCount);
+
+	if(g_bSwapHealthKitsWithBatteries)
+		CollectAndRemove(CLS_HEALTHKIT, g_KitOrigin,  g_KitAngles,  g_KitCount);
+
+	if(g_bSwapBatteriesWithHealthKits)
+		RecreateEntities(CLS_HEALTHKIT, g_BatOrigin,  g_BatAngles,  g_BatCount);
+
+	if(g_bSwapHealthKitsWithBatteries)
+		RecreateEntities(CLS_BATTERY,   g_KitOrigin,  g_KitAngles,  g_KitCount);
 }
 
 public plugin_cfg()
@@ -192,11 +222,10 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 1)) && g_fCrossbowDmgMultiplier > 0.0)
+	if(!(iBits & (1 << 1)) && g_fGaussDmgExponent > 0.0)
 	{
 		new szPart[128];
-		new iPercentage = floatround(g_fCrossbowDmgMultiplier * 100);
-		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "GAUSS_NERF_PERCENTAGE", iPercentage);
+		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "GAUSS_NERF_EXPONENT", g_fGaussDmgExponent);
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
 			iBits |= (1 << 1);
@@ -204,11 +233,11 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 2)) && g_fEgonDmgMultiplier > 0.0)
+	if(!(iBits & (1 << 2)) && g_fEgonMinDistanceDmgMultiplier > 0.0)
 	{
 		new szPart[128];
-		new iPercentage = floatround(g_fEgonDmgMultiplier * 100);
-		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "EGON_NERF_PERCENTAGE", iPercentage);
+		new iPercentage = floatround(g_fEgonMinDistanceDmgMultiplier * 100);
+		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "EGON_NERF_PERCENTAGE_MIN", iPercentage);
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
 			iBits |= (1 << 2);
@@ -216,11 +245,11 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 3)) && g_fCrossbowDmgMultiplier > 0.0)
+	if(!(iBits & (1 << 3)) && g_fEgonMaxDistanceDmgMultiplier > 0.0)
 	{
 		new szPart[128];
-		new iPercentage = floatround(g_fCrossbowDmgMultiplier * 100);
-		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "XBOW_NERF_PERCENTAGE", iPercentage);
+		new iPercentage = floatround(g_fEgonMaxDistanceDmgMultiplier * 100);
+		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "EGON_NERF_PERCENTAGE_MAX", iPercentage);
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
 			iBits |= (1 << 3);
@@ -228,13 +257,25 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 4)) && g_bDisableWallGauss)
+	if(!(iBits & (1 << 4)) && g_fCrossbowDmgMultiplier > 0.0)
+	{
+		new szPart[128];
+		new iPercentage = floatround(g_fCrossbowDmgMultiplier * 100);
+		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "XBOW_NERF_PERCENTAGE", iPercentage);
+		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
+		{
+			iBits |= (1 << 4);
+			add(szGameRules, charsmax(szGameRules), szPart);
+		}
+	}
+
+	if(!(iBits & (1 << 5)) && g_bDisableWallGauss)
 	{
 		new szPart[128];
 		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "GAUSS_WALL_ONLY");
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 4);
+			iBits |= (1 << 5);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 	}
@@ -250,7 +291,7 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 8)))
+	if(!(iBits & (1 << 7)))
 	{
 		new szPart[128];
 		new szOpt[32];
@@ -272,12 +313,12 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		formatex(szPart, charsmax(szPart), "- %L: %s^n", iClient, "SELF_GAUSS", szOpt);
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 8);
+			iBits |= (1 << 7);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 	}
 
-	if(!(iBits & (1 << 9)))
+	if(!(iBits & (1 << 8)))
 	{
 		new szPart[128];
 		new szOpt[32];
@@ -299,40 +340,40 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		formatex(szPart, charsmax(szPart), "- %L: %s^n", iClient, "SPAWN_TYPE", szOpt);
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 9);
+			iBits |= (1 << 8);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 	}
 
-	if(!(iBits & (1 << 11)) && g_bSpawnProtect)
+	if(!(iBits & (1 << 9)) && g_bSpawnProtect)
 	{
 		new szPart[128];
 		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "SPAWN_PROTECTION", floatround(g_fSpawnProtectTime));
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 11);
+			iBits |= (1 << 9);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 	}
 
-	if(!(iBits & (1 << 12)) && g_bCanThrowCrowbar)
+	if(!(iBits & (1 << 10)) && g_bCanThrowCrowbar)
 	{
 		new szPart[128];
 		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "FLYING_CROWBAR");
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 12);
+			iBits |= (1 << 10);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 	}
 
-	if(!(iBits & (1 << 13)))
+	if(!(iBits & (1 << 11)))
 	{
 		new szPart[128];
 		formatex(szPart, charsmax(szPart), "- %L: %L^n", iClient, "INHERITED_GAMERULES", iClient, g_bIsHL25 ? "INHERITED_GAMERULES_HL25" : "INHERITED_GAMERULES_LEGACY");
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 13);
+			iBits |= (1 << 11);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 		iEnd = 1;
@@ -429,9 +470,10 @@ public MetaForward_GameDesc_Pre()
 
 	if(g_bStopStreak != (str_to_num(STOP_STREAK_DEFAULT_VALUE) == 1) || g_fStreakThreshold != str_to_float(STOP_STREAK_KD_DEFAULT_VALUE) || 
 		g_fStreakRollValue != str_to_float(STOP_ITEM_PERCENTAGE_DEFAULT_VALUE) || g_bDisableWallGauss != (str_to_num(DISABLE_WALLGAUSS_DEFAULT_VALUE) == 1) ||
-		g_fGaussDmgMultiplier != str_to_float(GAUSS_DMG_MULTIPLIER_DEFAULT_VALUE) || g_fEgonDmgMultiplier != str_to_float(EGON_DMG_MULTIPLIER_DEFAULT_VALUE) ||
-		g_fCrossbowDmgMultiplier != str_to_float(CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE) || g_bSpawnProtect != (str_to_num(SPAWN_PROTECT_DEFAULT_VALUE) == 1) ||
-		g_fSpawnProtectTime != str_to_float(SPAWN_PROTECT_DEFAULT_TIME))
+		g_fGaussDmgExponent != str_to_float(GAUSS_DMG_EXPONENT_DEFAULT_VALUE) || g_fEgonMinDistanceDmgMultiplier != str_to_float(EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE) ||
+		g_fEgonMaxDistanceDmgMultiplier != str_to_float(EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE) || g_bSwapBatteriesWithHealthKits != bool:str_to_num(SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE) ||
+		g_bSwapHealthKitsWithBatteries != bool:str_to_num(SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE) || g_fCrossbowDmgMultiplier != str_to_float(CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE) || 
+		g_iStartArmor != str_to_num(HEV_START_DEFAULT_VALUE) || g_bSpawnProtect != (str_to_num(SPAWN_PROTECT_DEFAULT_VALUE) == 1) || g_fSpawnProtectTime != str_to_float(SPAWN_PROTECT_DEFAULT_TIME))
 		bIsCustomVariant = true;
 	
 	new szGameName[64];
@@ -440,7 +482,6 @@ public MetaForward_GameDesc_Pre()
 	if(g_bIsHL25)
 		strcat(szGameName, " (HL25)", sizeof(szGameName))
 
-	strcat(szGameName, " ", sizeof(szGameName))
 	if(bIsCustomVariant)
 		strcat(szGameName, " (CUSTOM)", sizeof(szGameName))
 	else
@@ -507,17 +548,23 @@ public HamForward_PlayerBloodColor_Pre(iClient)
 
 public HamForward_PlayerSpawn_Post(iClient)
 {
-	if(g_bStopStreak && g_bPlayerShouldRollForItems[iClient])
+	if(is_user_alive(iClient))
 	{
-		g_bIsRolling[iClient] = true;
-		for(new iIndex = 0; iIndex < sizeof g_szItems; iIndex++)
-			g_fPlayerItemRoll[iClient][iIndex] = random_float(0.0, 100.0);
-	}
-	else
-		g_bIsRolling[iClient] = false;
+		if(g_bStopStreak && g_bPlayerShouldRollForItems[iClient])
+		{
+			g_bIsRolling[iClient] = true;
+			for(new iIndex = 0; iIndex < sizeof g_szItems; iIndex++)
+				g_fPlayerItemRoll[iClient][iIndex] = random_float(0.0, 100.0);
+		}
+		else
+			g_bIsRolling[iClient] = false;
 
-	if(g_bSpawnProtect)
-      	RequestFrame("SpawnProtect", iClient);
+		if(g_bSpawnProtect)
+			RequestFrame("SpawnProtect", iClient);
+
+		if(g_iStartArmor > 0)
+			set_user_armor(iClient, g_iStartArmor);
+	}
 }
 
 public SpawnProtect(iClient)
@@ -549,16 +596,34 @@ public HamForward_PlayerTakeDamage_Pre(iVictim, iInflictor, iAttacker, Float:fDa
 	{
 		case HLW_GAUSS:
 		{
+			new hWeaponIndex = get_ent_data_entity(iAttacker, "CBasePlayer", "m_pActiveItem");
+			new bool:bPrimaryFire = get_ent_data(hWeaponIndex, "CGauss", "m_fPrimaryFire");
+
+			if(bPrimaryFire || g_fGaussDmgExponent == 0.0)
+				return HAM_IGNORED;
+
+			new Float:fAttackerChargeTime = get_ent_data_float(iAttacker, "CBasePlayer", "m_flStartCharge");
+			new Float:fAttackTime = get_gametime();
+			new Float:fFullChargeTime = GetFullChargeTime();
+			
+			new Float:fChargeDuration = fAttackTime - fAttackerChargeTime;
+			new Float:fChargeRatio = fChargeDuration / fFullChargeTime;
+			
+			if (fChargeRatio > 1.0)
+				fChargeRatio = 1.0;
+			else if (fChargeRatio < 0.0)
+				fChargeRatio = 0.0;
+			
+			fDamage = 10.0 + (190.0 * floatpower(fChargeRatio, g_fGaussDmgExponent));
+			SetHamParamFloat(4, fDamage);
+
 			new iAiming;
 			get_user_aiming(iAttacker, iAiming);
 			
 			if(g_bDisableWallGauss && iAttacker != iAiming && iAiming > 0 || iAiming <= MaxClients)
 			{
-				if(is_user_connected(iAiming)) // If directly aiming at a player, no wall needed.
-				{
-					SetHamParamFloat(4, fDamage*g_fGaussDmgMultiplier);
+				if(is_user_connected(iAiming)) // aiming at a player, no wall
 					return HAM_HANDLED;
-				}
 				else
 				{ 
 					if(CheckValidHit(iAttacker, iVictim))
@@ -569,13 +634,13 @@ public HamForward_PlayerTakeDamage_Pre(iVictim, iInflictor, iAttacker, Float:fDa
 			}
 			else
 			{
-				SetHamParamFloat(4, fDamage*g_fGaussDmgMultiplier);
+				SetHamParamFloat(4, fDamage);
 				return HAM_HANDLED;
 			}
 		}
 		case HLW_CROSSBOW:
 		{
-			if(!(iDamageBits & DMG_BLAST))
+			if(!(iDamageBits & DMG_BLAST) && g_fCrossbowDmgMultiplier > 0.0)
 			{
 				SetHamParamFloat(4, fDamage*g_fCrossbowDmgMultiplier);
 				return HAM_HANDLED;
@@ -583,7 +648,28 @@ public HamForward_PlayerTakeDamage_Pre(iVictim, iInflictor, iAttacker, Float:fDa
 		}
 		case HLW_EGON:
 		{
-			SetHamParamFloat(4, fDamage*g_fEgonDmgMultiplier);
+			// Get positions of victim and attacker
+			new Float:vecVictimPos[3], Float:vecAttackerPos[3];
+			pev(iVictim, pev_origin, vecVictimPos);
+			pev(iAttacker, pev_origin, vecAttackerPos);
+			
+			// Calculate distance between them
+			new Float:fDistance = get_distance_f(vecVictimPos, vecAttackerPos);
+			
+			// Define distance thresholds (adjust these values as needed)
+			new Float:fMinDistance = 0.0;
+			new Float:fMaxDistance = 4096.0; // Adjust based on your weapon range
+			
+			// Clamp distance to min/max range
+			if (fDistance < fMinDistance) fDistance = fMinDistance;
+			if (fDistance > fMaxDistance) fDistance = fMaxDistance;
+			
+			// Interpolate between min and max damage multipliers based on distance
+			new Float:fDistanceFraction = (fDistance - fMinDistance) / (fMaxDistance - fMinDistance);
+			new Float:fDistanceDmgMultiplier = g_fEgonMinDistanceDmgMultiplier + (g_fEgonMaxDistanceDmgMultiplier - g_fEgonMinDistanceDmgMultiplier) * fDistanceFraction;
+			
+			// Apply both the egon multiplier and distance multiplier
+			SetHamParamFloat(4, floatmax(1.0, fDamage * fDistanceDmgMultiplier));
 			return HAM_HANDLED;
 		}
 	}
@@ -762,4 +848,40 @@ CanReflectGauss(iEntity)
 		return true; //if -1, then the entity it hits was worldspawn, then it can reflect
 
 	return (is_valid_ent(iEntity) && ExecuteHam(Ham_ReflectGauss, iEntity)) || ExecuteHam(Ham_IsBSPModel, iEntity);
+}
+
+CollectAndRemove(const szClassName[], Float:vecOrigin[][3], Float:vecAngles[][3], &iItemCount)
+{
+	iItemCount = 0;
+	new iEnt = -1;
+
+	while ((iEnt = find_ent_by_class(iEnt, szClassName)) && iItemCount < MAX_ITEMS)
+	{
+		pev(iEnt, pev_origin, vecOrigin[iItemCount]);
+		pev(iEnt, pev_angles, vecAngles[iItemCount]);
+		iItemCount++;
+		set_pev(iEnt, pev_flags, pev(iEnt, pev_flags) | FL_KILLME);
+	}
+}
+
+RecreateEntities(const szClassName[], Float:vecOrigin[][3], Float:vecAngles[][3], iItemCount)
+{
+    new iClass = engfunc(EngFunc_AllocString, szClassName);
+
+    for (new i = 0; i < iItemCount; i++)
+    {
+        new iEnt = engfunc(EngFunc_CreateNamedEntity, iClass);
+        if (!pev_valid(iEnt))
+            continue;
+
+        engfunc(EngFunc_SetOrigin, iEnt, vecOrigin[i]);
+        set_pev(iEnt, pev_angles, vecAngles[i]);
+        dllfunc(DLLFunc_Spawn, iEnt);
+        engfunc(EngFunc_DropToFloor, iEnt);
+    }
+}
+
+stock Float:GetFullChargeTime()
+{
+	return 1.50;
 }
