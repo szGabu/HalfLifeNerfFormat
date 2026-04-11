@@ -24,6 +24,20 @@
 
 #define MAX_ITEMS 				64
 
+#define STOP_STREAK_DEFAULT_VALUE						"1"
+#define STOP_STREAK_KD_DEFAULT_VALUE					"1.50"
+#define STOP_ITEM_PERCENTAGE_DEFAULT_VALUE				"30.00"
+#define DISABLE_WALLGAUSS_DEFAULT_VALUE					"1"
+#define GAUSS_DMG_EXPONENT_DEFAULT_VALUE				"2.5"
+#define EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE		"0.75"
+#define EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE		"0.25"
+#define CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE			"0.0"
+#define SPAWN_PROTECT_DEFAULT_VALUE						"1"
+#define SPAWN_PROTECT_DEFAULT_TIME						"1"
+#define HEV_START_DEFAULT_VALUE							"15"
+#define SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE	"1"
+#define SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE	"1"
+
 new bool:g_bNerfFormatEnabled = false;
 
 new bool:g_bStopStreak = false;
@@ -31,6 +45,8 @@ new Float:g_fStreakThreshold = 1.5;
 new Float:g_fStreakRollValue = 30.0;
 new bool:g_bDisableWallGauss = false;
 new Float:g_fGaussDmgExponent = 1.0;
+new Float:g_fEgonMinDistance = 1.0;
+new Float:g_fEgonMaxDistance = 1.0;
 new Float:g_fEgonMinDistanceDmgMultiplier = 1.0;
 new Float:g_fEgonMaxDistanceDmgMultiplier = 1.0;
 new Float:g_fCrossbowDmgMultiplier = 1.0;
@@ -72,20 +88,6 @@ new g_BatCount;
 new Float:g_KitOrigin[MAX_ITEMS][3];
 new Float:g_KitAngles[MAX_ITEMS][3];
 new g_KitCount;
-
-#define STOP_STREAK_DEFAULT_VALUE						"1"
-#define STOP_STREAK_KD_DEFAULT_VALUE					"1.50"
-#define STOP_ITEM_PERCENTAGE_DEFAULT_VALUE				"30.00"
-#define DISABLE_WALLGAUSS_DEFAULT_VALUE					"1"
-#define GAUSS_DMG_EXPONENT_DEFAULT_VALUE				"2.5"
-#define EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE		"0.75"
-#define EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE		"0.25"
-#define CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE			"0.0"
-#define SPAWN_PROTECT_DEFAULT_VALUE						"1"
-#define SPAWN_PROTECT_DEFAULT_TIME						"1"
-#define HEV_START_DEFAULT_VALUE							"15"
-#define SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE	"1"
-#define SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE	"1"
 
 public plugin_init()
 {
@@ -433,8 +435,7 @@ public Task_UpdateLeadingPlayers()
 
 public HamForward_GaussWeaponIdle_Pre(iGauss)
 {
-	// the variable is an int in the HLSDK, but it's wrongly prefixed as float
-	new fInAttack = get_ent_data(iGauss, "CBaseEntity", "m_fInAttack");
+	new fInAttack = get_ent_data(iGauss, "CBaseEntity", "m_fInAttack"); // int in HLSDK, wrongly prefixed as float
 	if(fInAttack != 0)
 	{
 		new iOwner = get_ent_data_entity(iGauss, "CBasePlayerItem", "m_pPlayer");
@@ -596,8 +597,8 @@ public HamForward_PlayerTakeDamage_Pre(iVictim, iInflictor, iAttacker, Float:fDa
 	{
 		case HLW_GAUSS:
 		{
-			new hWeaponIndex = get_ent_data_entity(iAttacker, "CBasePlayer", "m_pActiveItem");
-			new bool:bPrimaryFire = get_ent_data(hWeaponIndex, "CGauss", "m_fPrimaryFire");
+			new hActiveIndex = get_ent_data_entity(iAttacker, "CBasePlayer", "m_pActiveItem");
+			new bool:bPrimaryFire = get_ent_data(hActiveIndex, "CGauss", "m_fPrimaryFire"); // bool in HLSDK, wrongly prefixed as float
 
 			if(bPrimaryFire || g_fGaussDmgExponent == 0.0)
 				return HAM_IGNORED;
