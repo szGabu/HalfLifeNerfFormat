@@ -41,21 +41,22 @@
 
 new bool:g_bNerfFormatEnabled = false;
 
-new bool:g_bStopStreak = false;
-new Float:g_fStreakThreshold = 1.5;
-new Float:g_fStreakRollValue = 30.0;
-new bool:g_bDisableWallGauss = false;
-new Float:g_fGaussDmgExponent = 1.0;
-new Float:g_fEgonMinDistance = 1.0;
-new Float:g_fEgonMaxDistance = 1.0;
-new Float:g_fEgonMinDistanceDmgMultiplier = 1.0;
-new Float:g_fEgonMaxDistanceDmgMultiplier = 1.0;
-new bool:g_bSpawnProtect = false;
-new Float:g_fSpawnProtectTime = 1.0;
+new bool:g_bStopStreak = str_to_num(STOP_STREAK_DEFAULT_VALUE);
+new Float:g_fStreakThreshold = str_to_float(STOP_STREAK_KD_DEFAULT_VALUE);
+new Float:g_fStreakRollValue = str_to_float(STOP_ITEM_PERCENTAGE_DEFAULT_VALUE);
+new bool:g_bDisableWallGauss = str_to_num(DISABLE_WALLGAUSS_DEFAULT_VALUE);
+new Float:g_fGaussDmgExponent = str_to_float(GAUSS_DMG_EXPONENT_DEFAULT_VALUE);
+new Float:g_fEgonMinDistance = str_to_float(EGON_DMG_MIN_DISTANCE_DEFAULT_VALUE);
+new Float:g_fEgonMaxDistance = str_to_float(EGON_DMG_MAX_DISTANCE_DEFAULT_VALUE);
+new Float:g_fEgonMinDistanceDmgMultiplier = str_to_float(EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE);
+new Float:g_fEgonMaxDistanceDmgMultiplier = str_to_float(EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE);
+new bool:g_bSpawnProtect = str_to_num(SPAWN_PROTECT_DEFAULT_VALUE);
+new Float:g_fSpawnProtectTime = str_to_float(SPAWN_PROTECT_DEFAULT_TIME);
+new g_iStartArmor = str_to_num(HEV_START_DEFAULT_VALUE);
+new bool:g_bSwapBatteriesWithHealthKits = str_to_num(SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE);
+new bool:g_bSwapHealthKitsWithBatteries = str_to_num(SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE);
+
 new g_iSpawnProtectShellThickness = 25;
-new bool:g_bSwapBatteriesWithHealthKits = false;
-new bool:g_bSwapHealthKitsWithBatteries = false;
-new g_iStartArmor = 0;
 new bool:g_bShowRuleSet = false;
 
 new Float:g_fWallSteep[3];
