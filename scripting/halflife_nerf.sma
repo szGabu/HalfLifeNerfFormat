@@ -29,6 +29,8 @@
 #define STOP_ITEM_PERCENTAGE_DEFAULT_VALUE				"30.00"
 #define DISABLE_WALLGAUSS_DEFAULT_VALUE					"1"
 #define GAUSS_DMG_EXPONENT_DEFAULT_VALUE				"2.5"
+#define EGON_DMG_MIN_DISTANCE_DEFAULT_VALUE				"0.0"
+#define EGON_DMG_MAX_DISTANCE_DEFAULT_VALUE				"4096.0"
 #define EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE		"0.75"
 #define EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE		"0.25"
 #define CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE			"0.0"
@@ -101,6 +103,8 @@ public plugin_init()
 	bind_pcvar_float(create_cvar("amx_nerf_stop_item_percentage", STOP_ITEM_PERCENTAGE_DEFAULT_VALUE, FCVAR_NONE, "The amount to roll forbanned items when an user is stomping, if above this value (0-100) then the item will be hidden from him.", true, 1.0, true, 100.0), g_fStreakRollValue);
 	bind_pcvar_num(create_cvar("amx_nerf_disable_wallgauss", DISABLE_WALLGAUSS_DEFAULT_VALUE, FCVAR_NONE, "Determines if vanilla 'wall gauss' shots should be disabled. If enabled, only true wall gauss shots will be registered as such.", true, 0.0, true, 1.0), g_bDisableWallGauss);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_gauss_scalar", GAUSS_DMG_EXPONENT_DEFAULT_VALUE, FCVAR_NONE, "Exponent value for charged gauss shots.", true, 0.0, true, 100.0), g_fGaussDmgExponent);
+	bind_pcvar_float(create_cvar("amx_nerf_nerfed_mind_egon_distance", EGON_DMG_MIN_DISTANCE_DEFAULT_VALUE, FCVAR_NONE, "The minimum distance of the egon to be considered point blank. Higher value means the point blank will be considered further distance.", true, 0.0, true, 4096.0), g_fEgonMinDistance);
+	bind_pcvar_float(create_cvar("amx_nerf_nerfed_maxd_egon_distance", EGON_DMG_MAX_DISTANCE_DEFAULT_VALUE, FCVAR_NONE, "The maximum distance of the egon to be conisdered long distance. Victims further than this will not take less damage that the absolute minimum", true, 0.0, true, 4096.0), g_fEgonMaxDistance);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_mind_egon_dmg_multiplier", EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the egon damage by this value on point blank. Less value is less damage", true, 0.0, true, 1.0), g_fEgonMinDistanceDmgMultiplier);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_maxd_egon_dmg_multiplier", EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the egon damage by this value on distant attacks. Less value is less damage", true, 0.0, true, 1.0), g_fEgonMaxDistanceDmgMultiplier);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_crossbow_dmg_multiplier", CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the crossbow damage by this value. Less value is less damage", true, 0.0, true, 1.0), g_fCrossbowDmgMultiplier);
@@ -649,27 +653,14 @@ public HamForward_PlayerTakeDamage_Pre(iVictim, iInflictor, iAttacker, Float:fDa
 		}
 		case HLW_EGON:
 		{
-			// Get positions of victim and attacker
 			new Float:vecVictimPos[3], Float:vecAttackerPos[3];
 			pev(iVictim, pev_origin, vecVictimPos);
 			pev(iAttacker, pev_origin, vecAttackerPos);
 			
-			// Calculate distance between them
-			new Float:fDistance = get_distance_f(vecVictimPos, vecAttackerPos);
+			new Float:fDistance = floatclamp(get_distance_f(vecVictimPos, vecAttackerPos), g_fEgonMinDistance, g_fEgonMaxDistance);
+
+			new Float:fDistanceDmgMultiplier = g_fEgonMinDistanceDmgMultiplier + (g_fEgonMaxDistanceDmgMultiplier - g_fEgonMinDistanceDmgMultiplier) * ((fDistance - g_fEgonMinDistance) / (g_fEgonMaxDistance - g_fEgonMinDistance));
 			
-			// Define distance thresholds (adjust these values as needed)
-			new Float:fMinDistance = 0.0;
-			new Float:fMaxDistance = 4096.0; // Adjust based on your weapon range
-			
-			// Clamp distance to min/max range
-			if (fDistance < fMinDistance) fDistance = fMinDistance;
-			if (fDistance > fMaxDistance) fDistance = fMaxDistance;
-			
-			// Interpolate between min and max damage multipliers based on distance
-			new Float:fDistanceFraction = (fDistance - fMinDistance) / (fMaxDistance - fMinDistance);
-			new Float:fDistanceDmgMultiplier = g_fEgonMinDistanceDmgMultiplier + (g_fEgonMaxDistanceDmgMultiplier - g_fEgonMinDistanceDmgMultiplier) * fDistanceFraction;
-			
-			// Apply both the egon multiplier and distance multiplier
 			SetHamParamFloat(4, floatmax(1.0, fDamage * fDistanceDmgMultiplier));
 			return HAM_HANDLED;
 		}
