@@ -33,7 +33,6 @@
 #define EGON_DMG_MAX_DISTANCE_DEFAULT_VALUE				"4096.0"
 #define EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE		"0.75"
 #define EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE		"0.25"
-#define CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE			"0.0"
 #define SPAWN_PROTECT_DEFAULT_VALUE						"1"
 #define SPAWN_PROTECT_DEFAULT_TIME						"1"
 #define HEV_START_DEFAULT_VALUE							"15"
@@ -51,7 +50,6 @@ new Float:g_fEgonMinDistance = 1.0;
 new Float:g_fEgonMaxDistance = 1.0;
 new Float:g_fEgonMinDistanceDmgMultiplier = 1.0;
 new Float:g_fEgonMaxDistanceDmgMultiplier = 1.0;
-new Float:g_fCrossbowDmgMultiplier = 1.0;
 new bool:g_bSpawnProtect = false;
 new Float:g_fSpawnProtectTime = 1.0;
 new g_iSpawnProtectShellThickness = 25;
@@ -107,7 +105,6 @@ public plugin_init()
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_maxd_egon_distance", EGON_DMG_MAX_DISTANCE_DEFAULT_VALUE, FCVAR_NONE, "The maximum distance of the egon to be conisdered long distance. Victims further than this will not take less damage that the absolute minimum", true, 0.0, true, 4096.0), g_fEgonMaxDistance);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_mind_egon_dmg_multiplier", EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the egon damage by this value on point blank. Less value is less damage", true, 0.0, true, 1.0), g_fEgonMinDistanceDmgMultiplier);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_maxd_egon_dmg_multiplier", EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the egon damage by this value on distant attacks. Less value is less damage", true, 0.0, true, 1.0), g_fEgonMaxDistanceDmgMultiplier);
-	bind_pcvar_float(create_cvar("amx_nerf_nerfed_crossbow_dmg_multiplier", CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE, FCVAR_NONE, "Multiply the crossbow damage by this value. Less value is less damage", true, 0.0, true, 1.0), g_fCrossbowDmgMultiplier);
 	bind_pcvar_num(create_cvar("amx_nerf_spawn_protect", SPAWN_PROTECT_DEFAULT_VALUE, FCVAR_NONE, "Determines if spawning players should be protected against instant damage.", true, 0.0, true, 1.0), g_bSpawnProtect);
 	bind_pcvar_float(create_cvar("amx_nerf_spawn_protect_time", SPAWN_PROTECT_DEFAULT_TIME, FCVAR_NONE, "Determines the time of spawn protection.", true, 0.0, true, 10.0), g_fSpawnProtectTime);
 	bind_pcvar_num(create_cvar("amx_nerf_spawn_protect_shell_thickness", "25", FCVAR_NONE, "Determines the visual shell around players if they're spawn protected.", true, 0.0, true, 255.0), g_iSpawnProtectShellThickness);
@@ -263,11 +260,10 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 4)) && g_fCrossbowDmgMultiplier > 0.0)
+	if(!(iBits & (1 << 4)) && g_bDisableWallGauss)
 	{
 		new szPart[128];
-		new iPercentage = floatround(g_fCrossbowDmgMultiplier * 100);
-		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "XBOW_NERF_PERCENTAGE", iPercentage);
+		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "GAUSS_WALL_ONLY");
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
 			iBits |= (1 << 4);
@@ -275,10 +271,10 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 5)) && g_bDisableWallGauss)
+	if(!(iBits & (1 << 5)))
 	{
 		new szPart[128];
-		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "GAUSS_WALL_ONLY");
+		formatex(szPart, charsmax(szPart), "- %L: %L^n", iClient, "BUNNY_HOP", iClient, g_bUncappedBunny ? "BUNNY_HOP_UNCAPPED" : "BUNNY_HOP_CAPPED");
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
 			iBits |= (1 << 5);
@@ -287,17 +283,6 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 	}
 
 	if(!(iBits & (1 << 6)))
-	{
-		new szPart[128];
-		formatex(szPart, charsmax(szPart), "- %L: %L^n", iClient, "BUNNY_HOP", iClient, g_bUncappedBunny ? "BUNNY_HOP_UNCAPPED" : "BUNNY_HOP_CAPPED");
-		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
-		{
-			iBits |= (1 << 6);
-			add(szGameRules, charsmax(szGameRules), szPart);
-		}
-	}
-
-	if(!(iBits & (1 << 7)))
 	{
 		new szPart[128];
 		new szOpt[32];
@@ -319,12 +304,12 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		formatex(szPart, charsmax(szPart), "- %L: %s^n", iClient, "SELF_GAUSS", szOpt);
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 7);
+			iBits |= (1 << 6);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 	}
 
-	if(!(iBits & (1 << 8)))
+	if(!(iBits & (1 << 7)))
 	{
 		new szPart[128];
 		new szOpt[32];
@@ -346,15 +331,26 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		formatex(szPart, charsmax(szPart), "- %L: %s^n", iClient, "SPAWN_TYPE", szOpt);
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
+			iBits |= (1 << 7);
+			add(szGameRules, charsmax(szGameRules), szPart);
+		}
+	}
+
+	if(!(iBits & (1 << 8)) && g_bSpawnProtect)
+	{
+		new szPart[128];
+		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "SPAWN_PROTECTION", floatround(g_fSpawnProtectTime));
+		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
+		{
 			iBits |= (1 << 8);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 	}
 
-	if(!(iBits & (1 << 9)) && g_bSpawnProtect)
+	if(!(iBits & (1 << 9)) && g_bCanThrowCrowbar)
 	{
 		new szPart[128];
-		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "SPAWN_PROTECTION", floatround(g_fSpawnProtectTime));
+		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "FLYING_CROWBAR");
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
 			iBits |= (1 << 9);
@@ -362,24 +358,13 @@ public Task_ShowGameRules(const aPack[2], iUserId)
 		}
 	}
 
-	if(!(iBits & (1 << 10)) && g_bCanThrowCrowbar)
-	{
-		new szPart[128];
-		formatex(szPart, charsmax(szPart), "- %L^n", iClient, "FLYING_CROWBAR");
-		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
-		{
-			iBits |= (1 << 10);
-			add(szGameRules, charsmax(szGameRules), szPart);
-		}
-	}
-
-	if(!(iBits & (1 << 11)))
+	if(!(iBits & (1 << 10)))
 	{
 		new szPart[128];
 		formatex(szPart, charsmax(szPart), "- %L: %L^n", iClient, "INHERITED_GAMERULES", iClient, g_bIsHL25 ? "INHERITED_GAMERULES_HL25" : "INHERITED_GAMERULES_LEGACY");
 		if(strlen(szPart) + strlen(szGameRules) < MAX_HUD_MESSAGE_LENGTH)
 		{
-			iBits |= (1 << 11);
+			iBits |= (1 << 10);
 			add(szGameRules, charsmax(szGameRules), szPart);
 		}
 		iEnd = 1;
@@ -477,8 +462,8 @@ public MetaForward_GameDesc_Pre()
 		g_fStreakRollValue != str_to_float(STOP_ITEM_PERCENTAGE_DEFAULT_VALUE) || g_bDisableWallGauss != (str_to_num(DISABLE_WALLGAUSS_DEFAULT_VALUE) == 1) ||
 		g_fGaussDmgExponent != str_to_float(GAUSS_DMG_EXPONENT_DEFAULT_VALUE) || g_fEgonMinDistanceDmgMultiplier != str_to_float(EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE) ||
 		g_fEgonMaxDistanceDmgMultiplier != str_to_float(EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE) || g_bSwapBatteriesWithHealthKits != bool:str_to_num(SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE) ||
-		g_bSwapHealthKitsWithBatteries != bool:str_to_num(SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE) || g_fCrossbowDmgMultiplier != str_to_float(CROSSBOW_DMG_MULTIPLIER_DEFAULT_VALUE) || 
-		g_iStartArmor != str_to_num(HEV_START_DEFAULT_VALUE) || g_bSpawnProtect != (str_to_num(SPAWN_PROTECT_DEFAULT_VALUE) == 1) || g_fSpawnProtectTime != str_to_float(SPAWN_PROTECT_DEFAULT_TIME))
+		g_bSwapHealthKitsWithBatteries != bool:str_to_num(SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE) || g_iStartArmor != str_to_num(HEV_START_DEFAULT_VALUE) || 
+		g_bSpawnProtect != (str_to_num(SPAWN_PROTECT_DEFAULT_VALUE) == 1) || g_fSpawnProtectTime != str_to_float(SPAWN_PROTECT_DEFAULT_TIME))
 		bIsCustomVariant = true;
 	
 	new szGameName[64];
@@ -640,14 +625,6 @@ public HamForward_PlayerTakeDamage_Pre(iVictim, iInflictor, iAttacker, Float:fDa
 			else
 			{
 				SetHamParamFloat(4, fDamage);
-				return HAM_HANDLED;
-			}
-		}
-		case HLW_CROSSBOW:
-		{
-			if(!(iDamageBits & DMG_BLAST) && g_fCrossbowDmgMultiplier > 0.0)
-			{
-				SetHamParamFloat(4, fDamage*g_fCrossbowDmgMultiplier);
 				return HAM_HANDLED;
 			}
 		}
