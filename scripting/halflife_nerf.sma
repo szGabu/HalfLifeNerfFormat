@@ -9,7 +9,7 @@
 #define PLUGIN_VERSION 			"1.1.1"
 #define PLUGIN_AUTHOR  			"szGabu"
 
-#define NERF_GAMENAME			"HL Nerf Server"
+#define NERF_GAMENAME			"HL Nerf"
 #define HL25_CHECK				"sv_allow_autoaim"
 
 #define CLS_BATTERY    			"item_battery"
