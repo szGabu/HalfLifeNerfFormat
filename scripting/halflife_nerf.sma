@@ -24,9 +24,6 @@
 
 #define MAX_ITEMS 				64
 
-#define STOP_STREAK_DEFAULT_VALUE						"1"
-#define STOP_STREAK_KD_DEFAULT_VALUE					"1.50"
-#define STOP_ITEM_PERCENTAGE_DEFAULT_VALUE				"30.00"
 #define DISABLE_WALLGAUSS_DEFAULT_VALUE					"1"
 #define GAUSS_DMG_EXPONENT_DEFAULT_VALUE				"2.5"
 #define EGON_DMG_MIN_DISTANCE_DEFAULT_VALUE				"0.0"
@@ -41,20 +38,20 @@
 
 new bool:g_bNerfFormatEnabled = false;
 
-new bool:g_bStopStreak = str_to_num(STOP_STREAK_DEFAULT_VALUE);
-new Float:g_fStreakThreshold = str_to_float(STOP_STREAK_KD_DEFAULT_VALUE);
-new Float:g_fStreakRollValue = str_to_float(STOP_ITEM_PERCENTAGE_DEFAULT_VALUE);
-new bool:g_bDisableWallGauss = str_to_num(DISABLE_WALLGAUSS_DEFAULT_VALUE);
-new Float:g_fGaussDmgExponent = str_to_float(GAUSS_DMG_EXPONENT_DEFAULT_VALUE);
-new Float:g_fEgonMinDistance = str_to_float(EGON_DMG_MIN_DISTANCE_DEFAULT_VALUE);
-new Float:g_fEgonMaxDistance = str_to_float(EGON_DMG_MAX_DISTANCE_DEFAULT_VALUE);
-new Float:g_fEgonMinDistanceDmgMultiplier = str_to_float(EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE);
-new Float:g_fEgonMaxDistanceDmgMultiplier = str_to_float(EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE);
-new bool:g_bSpawnProtect = str_to_num(SPAWN_PROTECT_DEFAULT_VALUE);
-new Float:g_fSpawnProtectTime = str_to_float(SPAWN_PROTECT_DEFAULT_TIME);
-new g_iStartArmor = str_to_num(HEV_START_DEFAULT_VALUE);
-new bool:g_bSwapBatteriesWithHealthKits = str_to_num(SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE);
-new bool:g_bSwapHealthKitsWithBatteries = str_to_num(SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE);
+new bool:g_bStopStreak;
+new Float:g_fStreakThreshold;
+new Float:g_fStreakRollValue;
+new bool:g_bDisableWallGauss;
+new Float:g_fGaussDmgExponent;
+new Float:g_fEgonMinDistance;
+new Float:g_fEgonMaxDistance;
+new Float:g_fEgonMinDistanceDmgMultiplier;
+new Float:g_fEgonMaxDistanceDmgMultiplier;
+new bool:g_bSpawnProtect;
+new Float:g_fSpawnProtectTime;
+new g_iStartArmor;
+new bool:g_bSwapBatteriesWithHealthKits;
+new bool:g_bSwapHealthKitsWithBatteries;
 
 new g_iSpawnProtectShellThickness = 25;
 new bool:g_bShowRuleSet = false;
@@ -97,9 +94,9 @@ public plugin_init()
 	g_bIsHL25 = get_cvar_pointer(HL25_CHECK) != 0;
 
 	bind_pcvar_num(create_cvar("amx_nerf_enabled", "1", FCVAR_NONE, "Determines if the Nerf format should be enabled, takes effect at map start.", true, 0.0, true, 1.0), g_bNerfFormatEnabled);
-	bind_pcvar_num(create_cvar("amx_nerf_stop_streak", STOP_STREAK_DEFAULT_VALUE, FCVAR_NONE, "Determines if the leading player (by K/D, not score) should be additonally nerfed, items may dissapear forhim.", true, 0.0, true, 1.0), g_bStopStreak);
-	bind_pcvar_float(create_cvar("amx_nerf_stop_streak_threshold", STOP_STREAK_KD_DEFAULT_VALUE, FCVAR_NONE, "By how much the Streak Threshold must be leading forplayers to be additionally nerfed.", true, 1.0, true, 3.0), g_fStreakThreshold);
-	bind_pcvar_float(create_cvar("amx_nerf_stop_item_percentage", STOP_ITEM_PERCENTAGE_DEFAULT_VALUE, FCVAR_NONE, "The amount to roll forbanned items when an user is stomping, if above this value (0-100) then the item will be hidden from him.", true, 1.0, true, 100.0), g_fStreakRollValue);
+	bind_pcvar_num(create_cvar("amx_nerf_stop_streak", "0", FCVAR_NONE, "Determines if the leading player (by K/D, not score) should be additonally nerfed, items may dissapear forhim.", true, 0.0, true, 1.0), g_bStopStreak);
+	bind_pcvar_float(create_cvar("amx_nerf_stop_streak_threshold", "1.5", FCVAR_NONE, "By how much the Streak Threshold must be leading forplayers to be additionally nerfed.", true, 1.0, true, 3.0), g_fStreakThreshold);
+	bind_pcvar_float(create_cvar("amx_nerf_stop_item_percentage", "30.0", FCVAR_NONE, "The amount to roll forbanned items when an user is stomping, if above this value (0-100) then the item will be hidden from him.", true, 1.0, true, 100.0), g_fStreakRollValue);
 	bind_pcvar_num(create_cvar("amx_nerf_disable_wallgauss", DISABLE_WALLGAUSS_DEFAULT_VALUE, FCVAR_NONE, "Determines if vanilla 'wall gauss' shots should be disabled. If enabled, only true wall gauss shots will be registered as such.", true, 0.0, true, 1.0), g_bDisableWallGauss);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_gauss_scalar", GAUSS_DMG_EXPONENT_DEFAULT_VALUE, FCVAR_NONE, "Exponent value for charged gauss shots.", true, 0.0, true, 100.0), g_fGaussDmgExponent);
 	bind_pcvar_float(create_cvar("amx_nerf_nerfed_mind_egon_distance", EGON_DMG_MIN_DISTANCE_DEFAULT_VALUE, FCVAR_NONE, "The minimum distance of the egon to be considered point blank. Higher value means the point blank will be considered further distance.", true, 0.0, true, 4096.0), g_fEgonMinDistance);
@@ -459,12 +456,11 @@ public MetaForward_GameDesc_Pre()
 {
 	new bool:bIsCustomVariant = false; 
 
-	if(g_bStopStreak != (str_to_num(STOP_STREAK_DEFAULT_VALUE) == 1) || g_fStreakThreshold != str_to_float(STOP_STREAK_KD_DEFAULT_VALUE) || 
-		g_fStreakRollValue != str_to_float(STOP_ITEM_PERCENTAGE_DEFAULT_VALUE) || g_bDisableWallGauss != (str_to_num(DISABLE_WALLGAUSS_DEFAULT_VALUE) == 1) ||
-		g_fGaussDmgExponent != str_to_float(GAUSS_DMG_EXPONENT_DEFAULT_VALUE) || g_fEgonMinDistanceDmgMultiplier != str_to_float(EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE) ||
-		g_fEgonMaxDistanceDmgMultiplier != str_to_float(EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE) || g_bSwapBatteriesWithHealthKits != bool:str_to_num(SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE) ||
-		g_bSwapHealthKitsWithBatteries != bool:str_to_num(SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE) || g_iStartArmor != str_to_num(HEV_START_DEFAULT_VALUE) || 
-		g_bSpawnProtect != (str_to_num(SPAWN_PROTECT_DEFAULT_VALUE) == 1) || g_fSpawnProtectTime != str_to_float(SPAWN_PROTECT_DEFAULT_TIME))
+	if(g_bDisableWallGauss != (str_to_num(DISABLE_WALLGAUSS_DEFAULT_VALUE) == 1) || g_fGaussDmgExponent != str_to_float(GAUSS_DMG_EXPONENT_DEFAULT_VALUE) || 
+		g_fEgonMinDistanceDmgMultiplier != str_to_float(EGON_DMG_MIN_DIST_MULTIPLIER_DEFAULT_VALUE) || g_fEgonMaxDistanceDmgMultiplier != str_to_float(EGON_DMG_MAX_DIST_MULTIPLIER_DEFAULT_VALUE) || 
+		g_bSwapBatteriesWithHealthKits != bool:str_to_num(SWAP_BATTERIES_WITH_HEALTHKITS_DEFAULT_VALUE) || g_bSwapHealthKitsWithBatteries != bool:str_to_num(SWAP_HEALTHKITS_WITH_BATTERIES_DEFAULT_VALUE) || 
+		g_iStartArmor != str_to_num(HEV_START_DEFAULT_VALUE) || g_bSpawnProtect != (str_to_num(SPAWN_PROTECT_DEFAULT_VALUE) == 1) || 
+		g_fSpawnProtectTime != str_to_float(SPAWN_PROTECT_DEFAULT_TIME))
 		bIsCustomVariant = true;
 	
 	new szGameName[64];
